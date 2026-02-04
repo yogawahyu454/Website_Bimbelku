@@ -71,3 +71,6 @@ Yes, you can!
 To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
 
 Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+# Website_Bimbelku
+Bimbelku adalah webiste yang menyediakan layanan bimbingan dengan banyak guru yang sudah terverifikasi dan banyak mata pelajaran yang bisa anda pilih!!!
+5495ca7c9ad2abc44a2037616a5da594a4932e35
