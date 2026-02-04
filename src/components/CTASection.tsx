@@ -1,0 +1,112 @@
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { ArrowRight, Check, Sparkles } from "lucide-react";
+
+// Update Data: Mengganti Jadwal & Metode dengan Guru Berpengalaman & Terverifikasi
+const studentBenefits = [
+  { 
+    title: "1000+ Guru Berpengalaman", 
+    desc: "Tersedia ribuan pilihan pengajar terbaik dengan jam terbang tinggi." 
+  },
+  { 
+    title: "Terverifikasi & Kompeten", 
+    desc: "Semua guru dijamin menguasai penuh mata pelajaran yang dibuka." 
+  },
+  { 
+    title: "Harga Transparan", 
+    desc: "Pilih yang pas di kantong tanpa biaya tersembunyi." 
+  },
+  { 
+    title: "Akses Mudah & Cepat", 
+    desc: "Cari, pilih, dan booking kelas dalam hitungan detik." 
+  },
+];
+
+const CTASection = () => {
+  return (
+    <section className="py-24 relative overflow-hidden bg-[#0F172A]"> {/* Dark Slate Background */}
+      
+      {/* --- Modern Ambient Background Effects --- */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        {/* Top Right Glow */}
+        <div className="absolute -top-1/4 -right-1/4 w-[600px] h-[600px] rounded-full bg-indigo-700/30 blur-[120px] mix-blend-screen" />
+        {/* Bottom Left Glow */}
+        <div className="absolute -bottom-1/4 -left-1/4 w-[600px] h-[600px] rounded-full bg-blue-600/20 blur-[120px] mix-blend-screen" />
+        {/* Center Accent */}
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full bg-emerald-900/10 blur-[150px] mix-blend-overlay" />
+        {/* Subtle Pattern Overlay */}
+        <div className="absolute inset-0 bg-grid-white/[0.02] bg-[length:32px_32px]" />
+      </div>
+
+      <div className="container mx-auto px-4 relative z-10">
+        <div className="max-w-6xl mx-auto">
+          <div className="grid lg:grid-cols-2 gap-16 items-center">
+            
+            {/* --- Left Side: Main CTA --- */}
+            <div className="text-center lg:text-left space-y-8">
+              <div>
+                <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-white/20 backdrop-blur-md text-white text-sm font-medium mb-6">
+                    <Sparkles size={16} className="text-yellow-400 fill-yellow-400"/> 
+                    <span>Revolusi Belajar Telah Tiba</span>
+                </div>
+                <h2 className="text-4xl md:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight mb-6">
+                  Siap <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400">Melejitkan</span> Potensimu?
+                </h2>
+                <p className="text-slate-300 text-lg md:text-xl max-w-xl mx-auto lg:mx-0 leading-relaxed">
+                  Jangan biarkan kesulitan belajar menghambatmu. Temukan mentor terbaik dan mulai perjalanan suksesmu hari ini.
+                </p>
+              </div>
+              
+              <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
+                  <Link to="/search">
+                    <Button size="xl" className="w-full sm:w-auto rounded-2xl bg-white text-slate-900 hover:bg-slate-100 font-bold text-base shadow-xl shadow-white/10 transition-all hover:scale-105 active:scale-95 flex items-center gap-2">
+                      Cari Guru Sekarang <ArrowRight className="h-5 w-5" />
+                    </Button>
+                  </Link>
+              </div>
+            </div>
+
+            {/* --- Right Side: Glassmorphism Card --- */}
+            <div className="relative">
+                {/* Decorative Blob behind card */}
+                <div className="absolute inset-0 bg-gradient-to-tr from-indigo-600 to-blue-500 blur-2xl opacity-20 rounded-[3rem] transform rotate-3 scale-105"></div>
+                
+                <div className="bg-white/5 backdrop-blur-2xl border border-white/10 rounded-[2.5rem] p-8 md:p-10 shadow-2xl relative z-10 overflow-hidden group hover:border-white/20 transition-all duration-500">
+                  
+                  <div className="mb-8">
+                      <h3 className="text-3xl font-black text-white mb-2">
+                        Keuntungan Murid
+                      </h3>
+                      <p className="text-slate-400">Kenapa harus belajar di BimbelKu?</p>
+                  </div>
+
+                  <ul className="space-y-5 mb-10">
+                    {studentBenefits.map((benefit, index) => (
+                      <li key={index} className="flex items-start gap-4 group/item">
+                        <div className="flex-shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500/20 to-emerald-500/20 flex items-center justify-center border border-white/10 group-hover/item:border-white/30 transition-colors">
+                            <Check className="h-5 w-5 text-emerald-400" strokeWidth={3} />
+                        </div>
+                        <div>
+                            <h4 className="text-white font-bold text-lg mb-1 group-hover/item:text-blue-300 transition-colors">{benefit.title}</h4>
+                            <span className="text-slate-400 text-sm leading-snug">{benefit.desc}</span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <Link to="/register?role=student">
+                    <Button size="lg" className="w-full h-14 text-base rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold shadow-lg shadow-blue-600/30 border-0 transition-all hover:scale-[1.02] active:scale-[0.98]">
+                      Buat Akun Siswa Gratis
+                    </Button>
+                  </Link>
+                </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export default CTASection;
