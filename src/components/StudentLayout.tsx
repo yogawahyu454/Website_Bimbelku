@@ -253,14 +253,18 @@ export default function StudentLayout({ children, title }: StudentLayoutProps) {
           <div className="max-w-7xl mx-auto pb-10">{children}</div>
         </div>
 
-        {/* --- [BARU] MODAL DETAIL NOTIFIKASI --- */}
+        {/* --- [FIXED] MODAL DETAIL NOTIFIKASI SISWA --- */}
         {selectedNotif && (
             <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-300">
-                <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl p-8 relative animate-in zoom-in-95 duration-300 overflow-hidden">
-                    {/* Background decoration */}
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-blue-100/50 rounded-full blur-3xl -mr-10 -mt-10"></div>
+                {/* [PERBAIKAN] 
+                    1. flex flex-col: Agar children (header, content, footer) tertata vertikal
+                    2. max-h-[90vh]: Batasi tinggi modal agar tidak melebihi layar
+                */}
+                <div className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl relative animate-in zoom-in-95 duration-300 overflow-hidden flex flex-col max-h-[90vh]">
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-blue-100/50 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none"></div>
                     
-                    <div className="relative z-10">
+                    {/* Header: Fixed */}
+                    <div className="relative z-10 p-8 pb-4 shrink-0 bg-white">
                         <div className="flex justify-between items-start mb-6">
                             <div className="w-14 h-14 bg-blue-50 rounded-2xl flex items-center justify-center text-blue-600 shadow-sm border border-blue-100">
                                 <MessageSquare size={28}/>
@@ -273,31 +277,41 @@ export default function StudentLayout({ children, title }: StudentLayoutProps) {
                             </button>
                         </div>
 
-                        <div className="space-y-4">
-                            <div>
-                                <h3 className="text-2xl font-black text-slate-900 leading-tight">{selectedNotif.title}</h3>
-                                <div className="flex items-center gap-2 mt-2 text-xs font-bold uppercase tracking-wider text-slate-400">
-                                    <span>Dari Admin</span>
-                                    <span>•</span>
-                                    <span>{new Date(selectedNotif.created_at).toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}</span>
-                                </div>
+                        <div>
+                            <h3 className="text-2xl font-black text-slate-900 leading-tight">{selectedNotif.title}</h3>
+                            <div className="flex items-center gap-2 mt-2 text-xs font-bold uppercase tracking-wider text-slate-400">
+                                <span>Dari Admin</span>
+                                <span>•</span>
+                                <span>{new Date(selectedNotif.created_at).toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}</span>
                             </div>
-                            
-                            <div className="p-6 bg-slate-50 rounded-3xl border border-slate-100 text-slate-600 leading-relaxed text-sm whitespace-pre-wrap">
-                                {selectedNotif.message}
-                            </div>
-                        </div>
-
-                        <div className="mt-8 flex justify-end">
-                            <button 
-                                onClick={() => setSelectedNotif(null)} 
-                                className="px-8 py-3 bg-slate-900 text-white rounded-xl font-bold shadow-lg hover:scale-105 active:scale-95 transition-all"
-                            >
-                                Tutup Pesan
-                            </button>
                         </div>
                     </div>
+
+                    {/* Content: Scrollable */}
+                    <div className="relative z-10 px-8 overflow-y-auto custom-scrollbar">
+                        <div className="p-6 bg-slate-50 rounded-3xl border border-slate-100 text-slate-600 leading-relaxed text-sm whitespace-pre-wrap">
+                            {selectedNotif.message}
+                        </div>
+                    </div>
+
+                    {/* Footer: Fixed */}
+                    <div className="relative z-10 p-8 pt-6 shrink-0 bg-white">
+                        <button 
+                            onClick={() => setSelectedNotif(null)} 
+                            className="w-full py-3 bg-slate-900 text-white rounded-xl font-bold shadow-lg hover:scale-105 active:scale-95 transition-all"
+                        >
+                            Tutup Pesan
+                        </button>
+                    </div>
                 </div>
+
+                {/* Scrollbar Style */}
+                <style>{`
+                    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+                    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+                    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+                    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+                `}</style>
             </div>
         )}
 

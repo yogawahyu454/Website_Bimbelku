@@ -54,7 +54,7 @@ class AdminController extends Controller
     public function getHistoryTeachers()
     {
         $teachers = User::where('role', 'teacher')
-                        ->whereIn('status', ['active', 'rejected'])
+                        ->whereIn('status', ['active', 'rejected', 'banned']) // Tambahkan banned jika ada
                         ->with(['teacherProfile', 'subjects']) 
                         ->orderBy('updated_at', 'desc')
                         ->get();
@@ -101,8 +101,11 @@ class AdminController extends Controller
     {
         $role = $request->query('role', 'student');
 
+        // [FIX UTAMA] Hapus 'rejected' dari exclusion list.
+        // Sekarang hanya menyembunyikan yang 'pending'.
+        // Jadi user yang statusnya 'active', 'rejected', atau 'banned' akan TAMPIL.
         $users = User::where('role', $role)
-                    ->whereNotIn('status', ['pending', 'rejected']) 
+                    ->where('status', '!=', 'pending') 
                     ->with('teacherProfile') 
                     ->orderBy('created_at', 'desc')
                     ->get();
@@ -111,6 +114,8 @@ class AdminController extends Controller
             if ($u->role === 'teacher' && $u->teacherProfile) {
                 $u->photo_url = $u->teacherProfile->photo ? asset('storage/' . $u->teacherProfile->photo) : null;
             }
+            // Normalisasi status untuk frontend (opsional)
+            // Jika di DB 'rejected', frontend akan membacanya sebagai user terblokir
             return $u;
         });
 
@@ -121,27 +126,46 @@ class AdminController extends Controller
     {
         $request->validate([
             'user_id' => 'required|exists:users,id',
-            'status'  => 'required|in:active,banned',
+            'status'  => 'required', 
         ]);
 
-        $user = User::find($request->user_id);
+        try {
+            $user = User::find($request->user_id);
 
-        if ($user->role === 'admin') {
-            return response()->json(['message' => 'Tidak bisa memblokir sesama Admin!'], 403);
+            if ($user->role === 'admin') {
+                return response()->json(['message' => 'Tidak bisa memblokir sesama Admin!'], 403);
+            }
+
+            // [LOGIKA BLOCK]
+            // Jika DB kamu pake enum('active','pending','rejected'), maka 'banned' kita simpan sebagai 'rejected'.
+            // Jika DB kamu sudah diupdate untuk support 'banned', kamu bisa hapus if ini.
+            $statusToSave = $request->status;
+            
+            // Mapping aman: banned -> rejected (supaya tidak error 500 jika enum terbatas)
+            if ($statusToSave === 'banned') {
+                $statusToSave = 'rejected';
+            }
+
+            $user->status = $statusToSave;
+            $user->save();
+
+            // Jika diblokir, paksa logout (hapus token)
+            if (in_array($statusToSave, ['banned', 'rejected'])) {
+                try {
+                    if (method_exists($user, 'tokens')) {
+                        $user->tokens()->delete(); 
+                    }
+                } catch (\Exception $e) {}
+            }
+
+            return response()->json([
+                'message' => 'Status pengguna berhasil diperbarui.', 
+                'new_status' => $statusToSave // Kembalikan status asli DB ke frontend
+            ]);
+
+        } catch (\Exception $e) {
+            return response()->json(['message' => 'Gagal update database: ' . $e->getMessage()], 500);
         }
-
-        $user->status = $request->status;
-        $user->save();
-
-        if ($request->status === 'banned') {
-            try {
-                if (method_exists($user, 'tokens')) {
-                    $user->tokens()->delete(); 
-                }
-            } catch (\Exception $e) {}
-        }
-
-        return response()->json(['message' => 'Status pengguna berhasil diperbarui.']);
     }
 
     // =========================================================================
@@ -226,23 +250,17 @@ class AdminController extends Controller
             $type    = $details['type'] ?? 'Privat';
             $locationId = $details['location_id'] ?? null;
             
-            // Ambil total sesi (default 4)
             $totalSessions = isset($details['total_sessions']) ? intval($details['total_sessions']) : 4;
 
-            // Generate Judul
             $title = ($type === 'Grup') ? "{$subject} - Grup ({$teacher})" : "{$subject} - {$student} ({$totalSessions} Sesi)";
             $theme = ($method === 'offline') ? 'from-emerald-600 to-teal-800' : 'from-blue-600 to-indigo-700';
 
-            // Cek buat kelas baru
             $shouldCreate = $details['should_create_new_class'] ?? false;
-
-            // Pastikan OrderController mengirim 'schedules' sebagai array
             $scheduleArray = $details['schedules'] ?? [];
 
             if (!$order->classroom_id || $shouldCreate) {
                 if (!$order->classroom_id) {
                     
-                    // Ambil jadwal pertama untuk data legacy di tabel classrooms
                     $firstDay = $scheduleArray[0]['day'] ?? null;
                     $firstTime = $scheduleArray[0]['time'] ?? null;
 
@@ -259,7 +277,6 @@ class AdminController extends Controller
                         'time'        => $firstTime, 
                     ]);
 
-                    // === [LOGIKA SMART SCHEDULING] ===
                     if ($type === 'Privat') {
                         if (!empty($scheduleArray) && is_array($scheduleArray)) {
                             $this->generateComplexSessions($newClass, $scheduleArray, $totalSessions);
@@ -267,7 +284,6 @@ class AdminController extends Controller
                             $this->generateSessions($newClass, $details, $totalSessions);
                         }
                     } 
-                    // GRUP (Jadwal Kosong Dulu)
                     else {
                          for($i=1; $i<=$totalSessions; $i++) {
                              $newClass->sessions()->create([
@@ -291,7 +307,6 @@ class AdminController extends Controller
         return response()->json(['message' => 'Pembayaran diverifikasi.', 'data' => $order]);
     }
 
-    // [FUNGSI UTAMA] Generate Jadwal Kompleks
     private function generateComplexSessions($class, $scheduleArray, $totalSessions) {
         $mapDay = [
             'Senin' => 'Monday', 'Selasa' => 'Tuesday', 'Rabu' => 'Wednesday',
@@ -421,12 +436,11 @@ class AdminController extends Controller
     }
 
     // =========================================================================
-    // 5. MANAJEMEN KEUANGAN & GAJI GURU (DINAMIS % FEE - PER TRANSAKSI)
+    // 5. MANAJEMEN KEUANGAN & GAJI GURU (DINAMIS % FEE)
     // =========================================================================
 
     public function getCommissionSetting()
     {
-        // Ambil dari DB 'settings', key 'admin_fee'. Default 15% jika belum diset.
         $fee = \App\Models\Setting::where('key', 'admin_fee')->value('value') ?? 15;
         return response()->json(['admin_fee' => (int)$fee]);
     }
@@ -448,8 +462,6 @@ class AdminController extends Controller
     public function getFinanceData()
     {
         Carbon::setLocale('id');
-
-        // Untuk referensi tampilan dashboard (bukan untuk perhitungan saldo lama)
         $currentGlobalFee = \App\Models\Setting::where('key', 'admin_fee')->value('value') ?? 15;
 
         $history = Payout::with('user')->latest()->get()->map(function($p) {
@@ -474,7 +486,7 @@ class AdminController extends Controller
             if (!$teacher->teacherProfile) continue;
 
             $totalGross = 0;
-            $totalNetIncome = 0; // Saldo Bersih Guru
+            $totalNetIncome = 0; 
             
             $mySubjectIds = $teacher->teacherProfile->subjects->pluck('id')->toArray();
 
@@ -490,15 +502,8 @@ class AdminController extends Controller
 
                 if ($isMyOrder) {
                     $totalGross += $order->amount;
-                    
-                    // [LOGIKA FIX] PER-TRANSACTION FEE
-                    // Cek apakah di snapshot order ada 'admin_fee_percent' (disimpan saat checkout).
-                    // Jika tidak ada (order lama), gunakan 15% (fallback).
                     $historicalFee = isset($details['admin_fee_percent']) ? (int)$details['admin_fee_percent'] : 15;
-                    
-                    // Hitung bagian guru berdasarkan fee saat transaksi itu terjadi
                     $teacherRate = (100 - $historicalFee) / 100; 
-                    
                     $totalNetIncome += ($order->amount * $teacherRate);
                 }
             }
@@ -526,13 +531,12 @@ class AdminController extends Controller
             }
         }
 
-        // Statistik 7 Hari Terakhir (Juga Per-Transaksi)
         $sevenDaysAgo = Carbon::now()->subDays(7);
         $now = Carbon::now();
 
         $recentOrders = Order::where('status', 'paid')
             ->whereBetween('created_at', [$sevenDaysAgo, $now])
-            ->get(); // Get collection, not sum, to iterate
+            ->get(); 
 
         $revenue7Days = 0;
         $teacherShare7Days = 0;
@@ -540,13 +544,10 @@ class AdminController extends Controller
 
         foreach ($recentOrders as $order) {
             $revenue7Days += $order->amount;
-            
             $details = json_decode($order->class_details_snapshot, true);
             $historicalFee = isset($details['admin_fee_percent']) ? (int)$details['admin_fee_percent'] : 15;
-            
             $teacherPart = $order->amount * ((100 - $historicalFee) / 100);
             $adminPart = $order->amount * ($historicalFee / 100);
-
             $teacherShare7Days += $teacherPart;
             $adminProfit7Days += $adminPart;
         }
@@ -576,16 +577,12 @@ class AdminController extends Controller
         $realTotalStudents = 0;
         try {
             $realTotalStudents = Classroom::where('user_id', $request->teacher_id)
-                ->withCount('students')
-                ->get()
-                ->sum('students_count');
+                ->withCount('students')->get()->sum('students_count');
         } catch (\Exception $e) {
             $realTotalStudents = 1; 
         }
 
-        if ($realTotalStudents == 0 && $request->amount > 0) {
-            $realTotalStudents = 1; 
-        }
+        if ($realTotalStudents == 0 && $request->amount > 0) $realTotalStudents = 1; 
 
         $path = null;
         if ($request->hasFile('proof_file')) {
@@ -601,10 +598,7 @@ class AdminController extends Controller
             'status' => 'completed'
         ]);
 
-        return response()->json([
-            'message' => 'Gaji berhasil dicairkan!', 
-            'data' => $payout
-        ]);
+        return response()->json(['message' => 'Gaji berhasil dicairkan!', 'data' => $payout]);
     }
 
     public function getDashboardStats()
@@ -707,7 +701,6 @@ class AdminController extends Controller
 
     public function getSocials()
     {
-        // Ambil semua data dari tabel social_medias
         $socials = SocialMedia::all()->map(function($item) {
             return [
                 'id' => $item->id,
@@ -724,7 +717,7 @@ class AdminController extends Controller
         $request->validate([
             'name' => 'required|string',
             'link' => 'required|string',
-            'icon' => 'required|image|max:2048' // Max 2MB
+            'icon' => 'required|image|max:2048' 
         ]);
 
         $path = null;

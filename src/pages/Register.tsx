@@ -3,21 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
 import { 
-  User, 
-  Mail, 
-  Lock, 
-  Briefcase, 
-  Building2, 
-  BookOpen, 
-  Linkedin,
-  Eye,
-  EyeOff,
-  ArrowRight,
-  Upload,
-  FileText,
-  X,
-  Wifi,
-  ChevronDown
+  User, Mail, Lock, Briefcase, Building2, BookOpen, Linkedin,
+  Eye, EyeOff, ArrowRight, Upload, FileText, X, Wifi, ChevronDown, MapPin, Map
 } from "lucide-react";
 
 export default function Register() {
@@ -36,21 +23,39 @@ export default function Register() {
     email: "",
     password: "",
     // Data Murid
-    school_name: "", // <--- SUDAH DIPERBAIKI (Sesuai Database)
+    school_name: "", 
     grade: "",
     class_name: "",
+    // [BARU] Data Alamat Murid
+    address: "",
+    maps_link: "",
     // Data Guru
     expertise: "",
     linkedin: "",
     teaching_method: ""
   });
 
-  // Handler Perubahan Input Teks
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+  const getClassOptions = (grade: string) => {
+    switch (grade) {
+      case "SD": return ["1", "2", "3", "4", "5", "6"];
+      case "SMP": return ["7", "8", "9"];
+      case "SMA":
+      case "SMK": return ["10", "11", "12"];
+      case "Kuliah": return Array.from({ length: 14 }, (_, i) => `Semester ${i + 1}`);
+      default: return [];
+    }
   };
 
-  // Handler Upload File
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setFormData((prev) => {
+      if (name === "grade") {
+        return { ...prev, grade: value, class_name: "" };
+      }
+      return { ...prev, [name]: value };
+    });
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -64,48 +69,38 @@ export default function Register() {
     }
   };
 
-  // Handler Submit ke Laravel
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
-      // Menggunakan FormData karena ada File Upload
       const payload = new FormData();
       payload.append("name", formData.name);
       payload.append("email", formData.email);
       payload.append("password", formData.password);
-      payload.append("role", activeTab); // 'student' atau 'teacher'
+      payload.append("role", activeTab); 
 
-      // Append data spesifik berdasarkan role
       if (activeTab === "student") {
-        payload.append("school_name", formData.school_name); // <--- SUDAH DIPERBAIKI (Sesuai Database)
+        payload.append("school_name", formData.school_name); 
         payload.append("grade", formData.grade);
         payload.append("class_name", formData.class_name);
+        // [BARU] Kirim Alamat
+        payload.append("address", formData.address);
+        payload.append("maps_link", formData.maps_link);
       } else {
         payload.append("expertise", formData.expertise);
         payload.append("linkedin", formData.linkedin);
         payload.append("teaching_method", formData.teaching_method);
-        if (cvFile) {
-          payload.append("cv_file", cvFile);
-        }
+        if (cvFile) payload.append("cv_file", cvFile);
       }
 
-      // TEMBAK KE BACKEND
-      await axios.post("http://127.0.0.1:8000/api/register", payload, {
+      await axios.post(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/register`, payload, {
         headers: { "Content-Type": "multipart/form-data" }
       });
 
-      // Sukses
-      if (activeTab === "teacher") {
-        toast.success("Pendaftaran Berhasil!", {
-          description: "Akun Guru Anda sedang diverifikasi Admin (1x24 jam).",
-        });
-      } else {
-        toast.success("Registrasi Berhasil!", {
-          description: "Selamat datang! Silakan login.",
-        });
-      }
+      toast.success("Registrasi Berhasil!", {
+        description: "Silakan login untuk melanjutkan.",
+      });
 
       navigate("/login");
 
@@ -119,20 +114,15 @@ export default function Register() {
   };
 
   return (
-    // Background utama dengan pattern halus
     <div className="min-h-screen flex items-center justify-center p-4 bg-orange-50/50 relative overflow-hidden font-sans">
       
-      {/* Dekorasi Background Blob */}
       <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-orange-200/40 rounded-full blur-3xl" />
       <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-red-200/40 rounded-full blur-3xl" />
 
-      {/* Main Card Container */}
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/50 backdrop-blur-sm p-8 sm:p-10 animate-in fade-in zoom-in-95 duration-500">
+      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-white/50 backdrop-blur-sm p-8 sm:p-10 animate-in fade-in zoom-in-95 duration-500 max-h-[90vh] overflow-y-auto custom-scrollbar">
         
-        {/* Header Section */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white border border-orange-100 shadow-sm mb-4 overflow-hidden">
-             {/* Ganti src dengan logo proyekmu */}
              <span className="text-3xl">🎓</span>
           </div>
           <h2 className="text-2xl font-bold text-gray-900 tracking-tight">
@@ -146,7 +136,6 @@ export default function Register() {
           </p>
         </div>
 
-        {/* Tab Switcher (Floating Style) */}
         <div className="bg-gray-100/80 p-1.5 rounded-2xl flex relative mb-8">
           <div 
             className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] bg-white rounded-xl shadow-sm transition-all duration-300 ease-out ${activeTab === 'student' ? 'translate-x-0' : 'translate-x-full left-[6px]'}`}
@@ -173,7 +162,6 @@ export default function Register() {
           </button>
         </div>
 
-        {/* Form Inputs */}
         <form onSubmit={handleSubmit} className="space-y-5">
           
           {/* --- DATA UMUM --- */}
@@ -228,7 +216,7 @@ export default function Register() {
             </div>
           </div>
 
-          {/* === BAGIAN KHUSUS MURID === */}
+          {/* === BAGIAN KHUSUS MURID (UPDATED) === */}
           {activeTab === "student" && (
             <div className="space-y-4 animate-in slide-in-from-bottom-2 fade-in duration-300">
               <div className="relative group">
@@ -236,7 +224,7 @@ export default function Register() {
                   <Building2 className="h-5 w-5 text-gray-400 group-focus-within:text-orange-500 transition-colors" />
                 </div>
                 <input
-                  name="school_name" // <--- SUDAH DIPERBAIKI (Sesuai Database)
+                  name="school_name"
                   type="text"
                   onChange={handleChange}
                   className="block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-medium"
@@ -248,27 +236,75 @@ export default function Register() {
                 <div className="relative">
                   <select 
                     name="grade"
+                    value={formData.grade}
                     onChange={handleChange}
                     className="block w-full pl-3 pr-8 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-600 focus:outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-medium appearance-none cursor-pointer hover:bg-gray-100"
-                    defaultValue=""
                   >
                     <option value="" disabled>Jenjang</option>
                     <option value="SD">SD</option>
                     <option value="SMP">SMP</option>
                     <option value="SMA">SMA</option>
+                    <option value="SMK">SMK</option>
                     <option value="Kuliah">Kuliah</option>
                   </select>
                   <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
                     <ChevronDown size={16} />
                   </div>
                 </div>
-                <input
-                  name="class_name"
-                  onChange={handleChange}
-                  type="text"
-                  className="block w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-medium"
-                  placeholder="Kelas (Angka)"
-                />
+
+                <div className="relative">
+                  <select
+                    name="class_name"
+                    value={formData.class_name}
+                    onChange={handleChange}
+                    disabled={!formData.grade}
+                    className={`block w-full pl-3 pr-8 py-3 border border-gray-200 rounded-xl text-gray-600 focus:outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-medium appearance-none cursor-pointer ${
+                      !formData.grade ? "bg-gray-100 cursor-not-allowed opacity-60" : "bg-gray-50 hover:bg-gray-100"
+                    }`}
+                  >
+                    <option value="" disabled>
+                      {!formData.grade ? "Pilih Jenjang Dulu" : "Pilih Kelas"}
+                    </option>
+                    {getClassOptions(formData.grade).map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+                    <ChevronDown size={16} />
+                  </div>
+                </div>
+              </div>
+
+              {/* [BARU] Input Alamat Lengkap & Maps */}
+              <div className="space-y-4 pt-2 border-t border-gray-100">
+                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Alamat Rumah</p>
+                  
+                  <div className="relative group">
+                    <div className="absolute top-3 left-0 pl-4 flex items-start pointer-events-none">
+                        <MapPin className="h-5 w-5 text-gray-400 group-focus-within:text-orange-500 transition-colors" />
+                    </div>
+                    <textarea
+                        name="address"
+                        onChange={handleChange}
+                        className="block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-medium min-h-[80px]"
+                        placeholder="Alamat Lengkap (Jalan, No Rumah, RT/RW, Kecamatan)"
+                    />
+                  </div>
+
+                  <div className="relative group">
+                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                        <Map className="h-5 w-5 text-gray-400 group-focus-within:text-orange-500 transition-colors" />
+                    </div>
+                    <input
+                        name="maps_link"
+                        type="url"
+                        onChange={handleChange}
+                        className="block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-medium"
+                        placeholder="Link Google Maps (Opsional)"
+                    />
+                  </div>
               </div>
             </div>
           )}
@@ -276,8 +312,6 @@ export default function Register() {
           {/* === BAGIAN KHUSUS GURU === */}
           {activeTab === "teacher" && (
             <div className="space-y-4 animate-in slide-in-from-bottom-2 fade-in duration-300">
-              
-              {/* Input Keahlian */}
               <div className="relative group">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <BookOpen className="h-5 w-5 text-gray-400 group-focus-within:text-orange-500 transition-colors" />
@@ -290,22 +324,6 @@ export default function Register() {
                   placeholder="Keahlian (Cth: Matematika)"
                 />
               </div>
-
-              {/* Input LinkedIn */}
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <Linkedin className="h-5 w-5 text-gray-400 group-focus-within:text-orange-500 transition-colors" />
-                </div>
-                <input
-                  name="linkedin"
-                  onChange={handleChange}
-                  type="url"
-                  className="block w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-900 placeholder-gray-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-all text-sm font-medium"
-                  placeholder="Link LinkedIn (Opsional)"
-                />
-              </div>
-
-              {/* Input Tipe Kelas */}
               <div className="relative group">
                 <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                   <Wifi className="h-5 w-5 text-gray-400 group-focus-within:text-orange-500 transition-colors" />
@@ -325,83 +343,22 @@ export default function Register() {
                   <ChevronDown size={16} className="text-gray-400" />
                 </div>
               </div>
-
-              {/* Upload CV */}
-              <div className="relative group">
-                <input
-                  type="file"
-                  id="cv-upload"
-                  accept=".pdf"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-                <label 
-                  htmlFor="cv-upload"
-                  className={`flex items-center justify-center w-full px-4 py-3 border-2 border-dashed rounded-xl cursor-pointer transition-all duration-200 group-hover:border-orange-400 ${
-                    fileName ? "bg-orange-50 border-orange-300" : "bg-gray-50 border-gray-300"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 text-sm text-gray-500 group-hover:text-orange-600">
-                    {fileName ? (
-                      <>
-                        <FileText className="w-5 h-5 text-orange-600" />
-                        <span className="font-medium text-orange-700 truncate max-w-[200px]">{fileName}</span>
-                        <div onClick={(e) => { e.preventDefault(); setFileName(null); setCvFile(null); }} className="p-1 hover:bg-orange-200 rounded-full">
-                           <X className="w-4 h-4 text-orange-600" />
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="w-5 h-5" />
-                        <span>Upload CV (PDF Maks 5MB)</span>
-                      </>
-                    )}
-                  </div>
-                </label>
-              </div>
-
-              <div className="flex items-start gap-3 p-3 bg-orange-50 rounded-xl border border-orange-100">
-                <div className="mt-0.5">
-                  <div className="w-4 h-4 rounded-full bg-orange-200 flex items-center justify-center">
-                    <span className="text-[10px] font-bold text-orange-700">!</span>
-                  </div>
-                </div>
-                <p className="text-xs text-orange-800 leading-relaxed">
-                  Akun Guru akan diverifikasi oleh Admin dalam 1x24 jam sebelum bisa digunakan.
-                </p>
-              </div>
             </div>
           )}
 
-          {/* Checkbox Terms */}
           <div className="flex items-center pt-2">
-            <input
-              id="terms"
-              type="checkbox"
-              required
-              className="w-4 h-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500 cursor-pointer"
-            />
+            <input id="terms" type="checkbox" required className="w-4 h-4 text-orange-600 border-gray-300 rounded focus:ring-orange-500 cursor-pointer" />
             <label htmlFor="terms" className="ml-2 block text-xs text-gray-500">
               Saya setuju dengan <a href="/privacy" className="text-orange-600 font-medium hover:underline">Syarat & Ketentuan</a> BimbelKu
             </label>
           </div>
 
-          {/* Submit Button */}
           <button
             type="submit"
             disabled={isLoading}
             className="w-full relative flex justify-center items-center py-3.5 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-orange-600 hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-orange-500 shadow-lg shadow-orange-500/20 transition-all duration-200 hover:-translate-y-0.5"
           >
-            {isLoading ? (
-              <div className="flex items-center gap-2">
-                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <span>Memproses...</span>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                Daftar Sekarang <ArrowRight size={18} />
-              </div>
-            )}
+            {isLoading ? "Memproses..." : <><span className="mr-2">Daftar Sekarang</span> <ArrowRight size={18} /></>}
           </button>
         </form>
       </div>

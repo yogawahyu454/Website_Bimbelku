@@ -1,7 +1,7 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { Menu, X, GraduationCap, User, LogOut, LayoutDashboard } from "lucide-react";
+import { Menu, X, User, LogOut, LayoutDashboard } from "lucide-react";
 
 const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -40,15 +40,19 @@ const Navbar = () => {
   };
 
   return (
+    // Menggunakan style asli (transparan/blur) karena logo sudah aman (transparan)
     <nav className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-md">
       <div className="container mx-auto px-4">
         <div className="flex h-16 items-center justify-between">
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary">
-              <GraduationCap className="h-6 w-6 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-bold text-foreground">BimbelKu</span>
+          
+          {/* === LOGO === */}
+          <Link to="/" className="flex items-center gap-3">
+            <img 
+              src="/bimbel_cerdas.png" 
+              alt="Logo Bimbel Cerdas" 
+              className="h-10 w-auto object-contain" 
+            />
+            <span className="text-xl font-bold text-foreground"></span>
           </Link>
 
           {/* Desktop Navigation */}
@@ -66,7 +70,7 @@ const Navbar = () => {
             ))}
           </div>
 
-          {/* Desktop Actions (LOGIKA UTAMA) */}
+          {/* Desktop Actions */}
           <div className="hidden md:flex items-center gap-3">
             {user ? (
               // --- TAMPILAN SUDAH LOGIN ---
@@ -87,8 +91,14 @@ const Navbar = () => {
                   </Button>
                 </Link>
                 
-                <Button variant="ghost" size="sm" onClick={handleLogout} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                   <LogOut size={16}/>
+                {/* [MODIFIKASI] Tombol Logout jadi Teks "Keluar" */}
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  onClick={handleLogout} 
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50 font-bold"
+                >
+                   Keluar
                 </Button>
               </div>
             ) : (

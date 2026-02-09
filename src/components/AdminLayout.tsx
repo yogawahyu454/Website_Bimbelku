@@ -17,7 +17,9 @@ import {
   Search,
   Bell,
   BookOpen, // [BARU] Icon untuk Monitoring Kelas
-  StickyNote
+  StickyNote,
+  Image,
+  
 } from "lucide-react";
 
 interface AdminLayoutProps {
@@ -105,6 +107,8 @@ export default function AdminLayout({ children, title }: AdminLayoutProps) {
                 </div>
                 <div className="space-y-1">
                     <NavItem to="/admin/finance" icon={PieChart} label="Keuangan" active={isActive('/admin/finance')} />
+                    <NavItem to="/admin/ratings" icon={MessageSquare} label="Moderasi Ulasan" active={isActive('/admin/ratings')} />
+                    <NavItem to="/admin/settings-display" icon={Image} label="Tampilan Guru" active={isActive('/admin/settings-display')} />
                     <NavItem to="/admin/locations" icon={MapPin} label="Lokasi Cabang" active={isActive('/admin/locations')} />
                     <NavItem to="/admin/users" icon={Users} label="Data User" active={isActive('/admin/users')} />
                     <NavItem to="/admin/settings-payment" icon={QrCode} label="Rekening & QRIS" active={isActive('/admin/settings-payment')} />

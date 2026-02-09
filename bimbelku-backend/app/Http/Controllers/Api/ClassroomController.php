@@ -14,7 +14,7 @@ use Carbon\Carbon;
 class ClassroomController extends Controller
 {
     // ==========================================
-    // 1. AMBIL KELAS GURU (DENGAN AUTO-JADWAL)
+    // 1. AMBIL KELAS GURU (DENGAN AUTO-JADWAL & LOKASI)
     // ==========================================
     public function index(Request $request)
     {
@@ -25,24 +25,31 @@ class ClassroomController extends Controller
                             ->latest()
                             ->get();
 
-        // Jalankan Penjadwalan Otomatis Setiap Load
+        // Inject Data Tambahan (Jadwal & Lokasi Cerdas)
         $classes->each(function($cls) {
-            $this->injectSchedules($cls);      
+            $order = $this->findRelatedOrder($cls);
+            
+            // 1. Inject Jadwal
+            $this->injectSchedules($cls, $order);      
             $this->ensureSessionsScheduled($cls); 
+
+            // 2. Inject Lokasi (Database vs Rumah Siswa)
+            $locData = $this->getLocationData($cls, $order);
+            $cls->setAttribute('location_name', $locData['name']);
+            $cls->setAttribute('location_address', $locData['address']);
+            $cls->setAttribute('maps_link', $locData['maps_link']);
         });
 
         return response()->json($classes);
     }
 
-    // --- HELPER 1: AMBIL DATA JADWAL DARI ORDER ---
-    private function injectSchedules($classroom)
+    // --- HELPER: CARI ORDER TERKAIT ---
+    private function findRelatedOrder($classroom)
     {
-        if (!empty($classroom->schedules)) return;
-
-        // Cari Order terkait
+        // 1. Cari via relasi langsung
         $order = Order::where('classroom_id', $classroom->id)->latest()->first();
         
-        // Fallback: Cari by snapshot jika relasi belum ada
+        // 2. Fallback via Snapshot (Jika relasi belum terbentuk sempurna)
         if (!$order) {
             $order = Order::where('class_details_snapshot', 'LIKE', '%"teacher_id":' . $classroom->user_id . '%')
                           ->where('class_details_snapshot', 'LIKE', '%"subject":"' . $classroom->subject . '"%')
@@ -50,6 +57,68 @@ class ClassroomController extends Controller
                           ->latest()
                           ->first();
         }
+        return $order;
+    }
+
+    // --- HELPER: AMBIL DATA LOKASI (DATABASE VS SNAPSHOT) ---
+    private function getLocationData($classroom, $order)
+    {
+        // A. Cek Snapshot Order (Prioritas untuk "Rumah Siswa")
+        if ($order) {
+            $snap = json_decode($order->class_details_snapshot, true);
+            
+            // Jika tipe lokasi di snapshot adalah 'student_home'
+            if (isset($snap['location']['type']) && $snap['location']['type'] === 'student_home') {
+                
+                // Coba ambil maps_link dari snapshot (Untuk Order Baru)
+                $mapsLink = $snap['location']['maps_link'] ?? null;
+
+                // [FIX] Fallback: Jika tidak ada di snapshot (Order Lama), ambil dari Profil Siswa
+                if (!$mapsLink) {
+                    $student = $classroom->students->first(); 
+                    if ($student) {
+                        $mapsLink = $student->maps_link;
+                    }
+                }
+
+                return [
+                    'name'      => $snap['location']['name'] ?? 'Rumah Siswa', 
+                    'address'   => $snap['location']['address'] ?? '-',
+                    'maps_link' => $mapsLink
+                ];
+            }
+
+            // Jika tipe lokasi adalah 'teacher_location' (tapi via snapshot)
+            if (isset($snap['location']['type']) && $snap['location']['type'] === 'teacher_location') {
+                 return [
+                    'name'      => $snap['location']['name'],
+                    'address'   => $snap['location']['address'],
+                    'maps_link' => $snap['location']['maps_link'] ?? null
+                ];
+            }
+        }
+
+        // B. Cek Relasi Database (Lokasi Guru)
+        if ($classroom->location) {
+            return [
+                'name'      => $classroom->location->name,
+                'address'   => $classroom->location->address,
+                'maps_link' => $classroom->location->maps_link
+            ];
+        }
+
+        // C. Default (Belum Diatur / Online)
+        return [
+            'name'      => $classroom->method === 'online' ? 'Online Class' : 'Lokasi Belum Diatur',
+            'address'   => $classroom->method === 'online' ? 'Via Zoom/Meet' : '-',
+            'maps_link' => null
+        ];
+    }
+
+    // --- HELPER: INJECT JADWAL ---
+    private function injectSchedules($classroom, $order)
+    {
+        if (!empty($classroom->schedules)) return;
 
         if ($order) {
             $snap = json_decode($order->class_details_snapshot, true);
@@ -66,23 +135,19 @@ class ClassroomController extends Controller
         }
     }
 
-    // --- HELPER 2: ALGORITMA PENJADWALAN (NEXT AVAILABLE DAY) ---
+    // --- HELPER: AUTO-SCHEDULE (NEXT AVAILABLE DAY) ---
     private function ensureSessionsScheduled($classroom)
     {
-        // Hanya jalankan untuk kelas Privat
         if ($classroom->type !== 'Privat') return;
         
         $schedules = $classroom->schedules; 
         if (empty($schedules) || !is_array($schedules)) return;
 
-        // 1. Mapping Hari Indonesia -> English
         $indoToEng = [
             'Senin' => 'Monday', 'Selasa' => 'Tuesday', 'Rabu' => 'Wednesday',
             'Kamis' => 'Thursday', 'Jumat' => 'Friday', 'Sabtu' => 'Saturday', 'Minggu' => 'Sunday'
         ];
 
-        // 2. Siapkan array hari yang dipilih murid untuk pengecekan cepat
-        // Contoh: ['Monday' => '07:00', 'Wednesday' => '10:00']
         $targetDays = [];
         foreach($schedules as $sch) {
             if(isset($indoToEng[$sch['day']])) {
@@ -90,48 +155,34 @@ class ClassroomController extends Controller
             }
         }
 
-        // 3. Tentukan Start Date (Mulai dari hari ini)
         $currentDate = Carbon::now(); 
         
-        // 4. Loop setiap sesi
         foreach ($classroom->sessions as $session) {
-            // Jika sesi sudah ditandai selesai (history), jangan ubah tanggalnya
-            // Tapi update 'currentDate' agar sesi berikutnya terjadwal SETELAH tanggal sesi ini
             if ($session->is_completed) {
                 if ($session->date) $currentDate = Carbon::parse($session->date);
                 continue;
             }
 
-            // Jika sesi sudah punya tanggal masa depan, kita bisa skip atau force update.
-            // Di sini kita pakai logika: jika tanggalnya tidak cocok dengan jadwal, kita update.
-            
             $foundDate = null;
             $foundTime = null;
 
-            // Cari hari berikutnya yang cocok (Loop 1 sampai 30 hari ke depan)
             for ($i = 1; $i <= 30; $i++) {
-                $checkDate = $currentDate->copy()->addDays(1); // Cek Besok
-                $dayName = $checkDate->format('l'); // 'Monday'
+                $checkDate = $currentDate->copy()->addDays(1); 
+                $dayName = $checkDate->format('l'); 
 
-                // Apakah hari ini ada di jadwal pilihan murid?
                 if (array_key_exists($dayName, $targetDays)) {
                     $foundDate = $checkDate;
                     $foundTime = $targetDays[$dayName];
-                    break; // Ketemu!
+                    break; 
                 }
-                
-                // Lanjut cek hari lusa
                 $currentDate->addDay();
             }
 
             if ($foundDate) {
-                // Update Sesi dengan tanggal yang benar
                 $session->update([
                     'date' => $foundDate->format('Y-m-d'),
                     'time' => $foundTime
                 ]);
-
-                // Update anchor date ke tanggal sesi ini, agar loop berikutnya mulai cari DARI SINI
                 $currentDate = $foundDate;
             }
         }
@@ -234,8 +285,13 @@ class ClassroomController extends Controller
                     ->get();
 
         $data = $classes->map(function($cls) use ($user) {
-            // [FIX] Inject Jadwal untuk Murid juga
-            $this->injectSchedules($cls);
+            $order = $this->findRelatedOrder($cls);
+            
+            // 1. Inject Jadwal
+            $this->injectSchedules($cls, $order);
+
+            // 2. Ambil Lokasi (Cerdas)
+            $locData = $this->getLocationData($cls, $order);
 
             return [
                 'id' => $cls->id,
@@ -250,16 +306,19 @@ class ClassroomController extends Controller
                 'progress' => $cls->sessions->count() > 0 ? round(($cls->sessions->where('is_completed', true)->count() / $cls->sessions->count()) * 100) : 0,
                 'total_sessions' => $cls->sessions->count(),
 
-                // [FIX] Pastikan schedules terkirim
                 'schedules' => $cls->schedules, 
                 
-                'location_name'    => $cls->location->name ?? 'Lokasi Belum Diatur',
-                'location_address' => $cls->location->address ?? '-',
-                'location_city'    => $cls->location->city ?? '-',
-                'maps_link'        => $cls->location->maps_link ?? null,
+                // [FIX] Menggunakan data lokasi hasil proses (bisa Rumah Siswa / Lokasi Guru)
+                'location_name'    => $locData['name'],
+                'location_address' => $locData['address'],
+                'location_city'    => $cls->location->city ?? '-', // City ambil dari db loc jika ada, atau strip
+                'maps_link'        => $locData['maps_link'],
                 'location_image'   => $cls->location->image ? asset('storage/' . $cls->location->image) : null,
 
-                'sessions' => $cls->sessions
+                'sessions' => $cls->sessions,
+                
+                // Info Rating
+                'is_rated' => $cls->teacher->ratings()->where('student_id', $user->id)->exists()
             ];
         });
 

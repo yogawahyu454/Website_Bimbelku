@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use App\Models\Order;
 use App\Models\Classroom;
 use App\Models\TeacherSubject;
+use App\Models\Location; 
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
@@ -24,8 +25,11 @@ class OrderController extends Controller
             'type'           => 'required|in:Privat,Grup',
             'method'         => 'required|in:online,offline',
             'total_sessions' => 'required|integer', 
-            'location_id'    => 'required_if:method,offline|nullable|exists:locations,id',
-            'schedules'      => 'array', 
+            // [REVISI] Location ID jadi NULLABLE agar bisa terima "Rumah Siswa"
+            'location_id'    => 'nullable', 
+            'schedules'      => 'array',
+            'notes'          => 'nullable|string', // [BARU] Menerima catatan alamat
+            'maps_link'      => 'nullable|string', // [BARU] Terima maps link jika dikirim manual
         ]);
 
         // Validasi Manual: Privat wajib pilih minimal 1 jadwal
@@ -70,7 +74,7 @@ class OrderController extends Controller
                 ->where('method', $request->input('method'))
                 ->where('status', 'Open'); 
 
-            if ($request->input('method') === 'offline') {
+            if ($request->input('method') === 'offline' && $request->input('location_id')) {
                 $query->where('location_id', $request->input('location_id'));
             }
 
@@ -131,8 +135,47 @@ class OrderController extends Controller
         }
 
         // [PENTING] Ambil setting Fee Admin SAAT INI dari database
-        // Agar tersimpan di snapshot dan tidak berubah jika setting global diubah nanti.
         $currentAdminFee = \App\Models\Setting::where('key', 'admin_fee')->value('value') ?? 15;
+
+        // =================================================================
+        // [BARU] LOGIKA PENENTUAN LOKASI (SNAPSHOT DATA)
+        // =================================================================
+        $locationSnapshot = null;
+        
+        if ($request->input('method') === 'offline') {
+            // A. Jika User Memilih Lokasi Guru (Ada ID-nya)
+            if ($request->input('location_id')) {
+                $loc = Location::find($request->input('location_id'));
+                if ($loc) {
+                    $locationSnapshot = [
+                        'name'      => $loc->name,
+                        'address'   => $loc->address,
+                        'maps_link' => $loc->maps_link, // Link Guru
+                        'type'      => 'teacher_location',
+                        'id'        => $loc->id
+                    ];
+                }
+            } 
+            // B. Jika ID Kosong -> Berarti "Rumah Siswa"
+            else {
+                // Ambil alamat dari 'notes' (dikirim frontend) atau fallback ke profil user
+                $addressText = $request->input('notes') ?? $user->address ?? 'Alamat siswa';
+                $locationSnapshot = [
+                    'name'      => 'Rumah Siswa',
+                    'address'   => $addressText, // Ini akan berisi alamat lengkap
+                    'maps_link' => $request->input('maps_link') ?? $user->maps_link, // [FIX] Simpan Maps Link Murid
+                    'type'      => 'student_home',
+                    'id'        => null
+                ];
+            }
+        } else {
+            // C. Jika Online
+            $locationSnapshot = [
+                'name' => 'Online Class', 
+                'address' => 'Via Zoom/Google Meet',
+                'type' => 'online'
+            ];
+        }
 
         // 4. Simpan Snapshot Detail
         $classSnapshot = [
@@ -142,19 +185,26 @@ class OrderController extends Controller
             'subject'      => $productName,
             'type'         => $request->input('type'),
             'method'       => $request->input('method'),
-            'location_id'  => $request->input('location_id'),
+            
+            // [FIX] Simpan data lokasi lengkap di sini
+            'location'     => $locationSnapshot,
+            
+            'location_id'  => $request->input('location_id'), // Tetap simpan ID jika ada (opsional)
             'product_id'   => $productId,
             'status'       => 'Open',
             'schedules'    => $schedulesToSave, 
             'total_sessions' => $count,
             'should_create_new_class' => ($request->input('type') === 'Grup' && !$existingClassroom),
             'target_classroom_id' => data_get($existingClassroom, 'id'),
+            'admin_fee_percent' => (int)$currentAdminFee,
             
-            // [FIX] SIMPAN TARIF ADMIN SAAT INI KE TRANSAKSI
-            'admin_fee_percent' => (int)$currentAdminFee 
+            // [FIX] Simpan Notes juga terpisah agar mudah dibaca
+            'notes' => $request->input('notes')
         ];
 
         // 5. Buat Order
+        // Kita TIDAK menyimpan location_id di kolom tabel orders untuk menghindari error database
+        // Semua info lokasi sudah aman di dalam class_details_snapshot
         $order = Order::create([
             'user_id' => $studentId,
             'classroom_id' => data_get($existingClassroom, 'id'), 

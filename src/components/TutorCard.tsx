@@ -3,20 +3,18 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Star, MapPin, Monitor, CheckCircle2, Users } from "lucide-react";
 
-// Interface fleksibel (data lama & baru)
 export interface Tutor {
   id: string;
   name: string;
   title?: string;
   avatar: string;
   location: string;
-  rating: number;
-  reviewCount: number;
+  rating: number;      // Menerima data rating
+  reviewCount: number; // Menerima data jumlah review
   price?: number; 
   startingPrice?: number; 
   isOnline: boolean;
   isOffline: boolean;
-  // Ubah jadi opsional (?) agar tidak error jika Backend belum mengirimnya
   isPrivate?: boolean;
   isGroup?: boolean;
   bioShort?: string; 
@@ -32,25 +30,19 @@ interface TutorCardProps {
 const TutorCard = ({ tutor }: TutorCardProps) => {
   const navigate = useNavigate();
 
-  // Logic Fallback
   const displayPrice = tutor.startingPrice || tutor.price || 0;
   const displayBio = tutor.bioShort || tutor.bio || "Deskripsi guru belum tersedia.";
   const displayTitle = tutor.title || tutor.subject || "Guru Profesional";
-  
-  // [FIX] Hapus fallback "Online". Kalau kosong, pakai "Seluruh Indonesia" (sesuai backend)
   const displayLocation = tutor.location || "Seluruh Indonesia"; 
 
   return (
     <Card 
-      // [FIX] Tambahkan 'h-full' dan 'flex flex-col' agar kartu mengisi tinggi grid
       className="h-full flex flex-col overflow-hidden cursor-pointer group hover:shadow-xl hover:-translate-y-1 transition-all duration-300 border-gray-200 rounded-[1.5rem]"
       onClick={() => navigate(`/tutor/${tutor.id}`)} 
     >
-      {/* [FIX] Tambahkan 'h-full' di sini juga agar konten di dalam stretch */}
       <div className="flex flex-col sm:flex-row gap-4 p-4 h-full">
         
         {/* FOTO */}
-        {/* [FIX] 'h-48 sm:h-auto' memastikan gambar mengikuti tinggi kartu di mode desktop */}
         <div className="sm:w-40 h-48 sm:h-auto shrink-0 relative overflow-hidden rounded-2xl bg-gray-100">
           <img
             src={tutor.avatar || "https://via.placeholder.com/150"}
@@ -58,7 +50,6 @@ const TutorCard = ({ tutor }: TutorCardProps) => {
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
           
-          {/* --- BADGE STATUS ONLINE / OFFLINE --- */}
           <div className="absolute top-2 left-2 flex flex-col gap-1.5 items-start">
             {tutor.isOnline && (
               <Badge variant="secondary" className="bg-white/95 backdrop-blur-md text-blue-600 text-[9px] font-black shadow-sm hover:bg-white border-none tracking-wide px-2 py-0.5">
@@ -74,7 +65,6 @@ const TutorCard = ({ tutor }: TutorCardProps) => {
         </div>
 
         {/* KONTEN */}
-        {/* [FIX] 'justify-between' akan mendorong harga ke bawah agar sejajar */}
         <div className="flex-1 flex flex-col justify-between py-1">
           <div>
             <div className="flex justify-between items-start mb-1">
@@ -87,6 +77,8 @@ const TutorCard = ({ tutor }: TutorCardProps) => {
                   {displayTitle}
                 </p>
               </div>
+              
+              {/* RATING & REVIEW COUNT */}
               <div className="flex items-center gap-1 bg-yellow-50 px-2 py-1 rounded-lg border border-yellow-100">
                 <Star className="h-3.5 w-3.5 fill-yellow-400 text-yellow-400" />
                 <span className="font-bold text-xs text-foreground">{tutor.rating}</span>
@@ -94,7 +86,6 @@ const TutorCard = ({ tutor }: TutorCardProps) => {
               </div>
             </div>
 
-            {/* LOKASI (Pasti muncul SURAKARTA kalau data ada) */}
             <div className="flex items-center gap-1.5 text-muted-foreground text-xs font-medium uppercase tracking-wider mb-3">
               <MapPin className="h-3.5 w-3.5" />
               <span>{displayLocation}</span>

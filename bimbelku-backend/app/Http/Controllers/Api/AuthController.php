@@ -20,15 +20,17 @@ class AuthController extends Controller
             'email'    => 'required|string|email|max:255|unique:users',
             'password' => 'required|string|min:8',
             'role'     => 'required|in:student,teacher',
+            // [BARU] Validasi Alamat (Opsional tapi disarankan diisi)
+            'address'  => 'nullable|string',
+            'maps_link'=> 'nullable|string|url',
             // Validasi tambahan khusus guru
-            'cv_file'  => 'nullable|file|mimes:pdf|max:5120', // Max 5MB
+            'cv_file'  => 'nullable|file|mimes:pdf|max:5120',
         ]);
 
         if ($validator->fails()) {
             return response()->json($validator->errors(), 422);
         }
 
-        // [REVISI] Semua pendaftar baru (Guru & Murid) statusnya PENDING
         $status = 'pending'; 
 
         // 1. Simpan Akun User Utama
@@ -39,13 +41,14 @@ class AuthController extends Controller
             'role'        => $request->role,
             'status'      => $status,
             'school_name' => $request->school_name ?? null, 
-            'grade'       => $request->grade ?? null,       
+            'grade'       => $request->grade ?? null,
+            // [BARU] Simpan Alamat
+            'address'     => $request->address ?? null,
+            'maps_link'   => $request->maps_link ?? null,
         ]);
 
         // 2. JIKA DIA GURU -> Simpan Detail Profilnya
         if ($request->role === 'teacher') {
-            
-            // Upload File CV (Jika ada)
             $cvPath = null;
             if ($request->hasFile('cv_file')) {
                 $cvPath = $request->file('cv_file')->store('cv_files', 'public');
@@ -69,29 +72,22 @@ class AuthController extends Controller
     // --- FITUR LOGIN ---
     public function login(Request $request)
     {
-        // 1. Validasi Input
         $request->validate([
             'email' => 'required|email',
             'password' => 'required',
         ]);
 
-        // 2. Cari User berdasarkan Email
         $user = User::where('email', $request->email)->first();
 
-        // 3. Cek Password
         if (!$user || !Hash::check($request->password, $user->password)) {
             return response()->json(['message' => 'Email atau password salah.'], 401);
         }
 
-        // 4. CEK STATUS (Fitur Keamanan)
-        
-        // A. Cek User Banned (Semua Role)
+        // Cek Status
         if ($user->status === 'banned') {
             return response()->json(['message' => 'Akun Anda telah DIBLOKIR oleh Admin.'], 403);
         }
 
-        // B. Cek Status Pending / Rejected (Untuk Guru DAN Murid)
-        // [REVISI] Logika ini sekarang berlaku untuk Student juga
         if (in_array($user->role, ['teacher', 'student'])) {
             if ($user->status === 'pending') {
                 return response()->json(['message' => 'Akun sedang dalam proses verifikasi Admin.'], 403);
@@ -101,10 +97,8 @@ class AuthController extends Controller
             }
         }
 
-        // 5. Buat Token (Tiket Masuk)
         $token = $user->createToken('auth_token')->plainTextToken;
 
-        // 6. Kirim Balasan Sukses
         return response()->json([
             'message' => 'Login berhasil',
             'access_token' => $token,

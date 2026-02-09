@@ -1,25 +1,33 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, lazy, Suspense } from "react";
 import { useParams, Link } from "react-router-dom";
 import axios from "axios";
 import { toast } from "sonner";
-import Navbar from "../components/Navbar";
-import Footer from "../components/Footer";
+import Navbar from "../components/Navbar"; // Navbar tetap Eager (dimuat langsung) agar LCP bagus
 import { 
   Star, MapPin, ChevronLeft, Users, 
   Sparkles, CheckCircle2, Clock, 
-  ChevronDown, Monitor, ShieldCheck, Store, Map, Layers, Wifi, 
-  Briefcase, Zap, GraduationCap, Laptop, Crown, ArrowRight, Tag
+  ChevronDown, Monitor, ShieldCheck, Store, Map, Layers, 
+  Briefcase, Zap, GraduationCap, Laptop, Crown, ArrowRight, Tag, MessageCircle, Quote
 } from "lucide-react";
-import BookingModal from "../components/BookingModal"; 
+
+// --- LAZY LOAD KOMPONEN BERAT / TIDAK PENTING DI AWAL ---
+// Footer ada di bawah, tidak perlu dimuat saat user baru buka halaman
+const Footer = lazy(() => import("../components/Footer"));
+// Modal hidden by default, load hanya saat tombol ditekan
+const BookingModal = lazy(() => import("../components/BookingModal"));
 
 // Helper Format Rupiah
 const formatRupiah = (num: number) => {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 0 }).format(num);
 };
 
+// Komponen Loading Kecil untuk Footer/Modal
+const SectionLoader = () => <div className="w-full h-20 bg-slate-100 animate-pulse rounded-xl" />;
+
 const TutorProfile = () => {
   const { id } = useParams();
   const [tutor, setTutor] = useState<any>(null);
+  const [globalCover, setGlobalCover] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   
   // State Accordion Mapel
@@ -31,6 +39,7 @@ const TutorProfile = () => {
   const [initialMode, setInitialMode] = useState<'online' | 'offline' | null>(null);
 
   useEffect(() => {
+    // 1. Fetch Detail Guru
     const fetchTutorDetail = async () => {
       try {
         const response = await axios.get(`http://127.0.0.1:8000/api/teachers/${id}`);
@@ -46,7 +55,23 @@ const TutorProfile = () => {
         setIsLoading(false);
       }
     };
-    if (id) fetchTutorDetail();
+
+    // 2. Fetch Global Cover
+    const fetchGlobalCover = async () => {
+        try {
+            const res = await axios.get("http://127.0.0.1:8000/api/settings/teacher-cover");
+            if (res.data.url) {
+                setGlobalCover(res.data.url);
+            }
+        } catch (error) {
+            console.error("Gagal memuat cover global", error);
+        }
+    };
+
+    if (id) {
+        fetchTutorDetail();
+        fetchGlobalCover();
+    }
   }, [id]);
 
   const toggleSubject = (id: string) => {
@@ -64,23 +89,16 @@ const TutorProfile = () => {
     return colors[index % colors.length];
   };
 
-  // --- [FIXED] LOGIKA HARGA PAKET (MEMBEDAKAN PRIVAT & GRUP) ---
+  // --- LOGIKA HARGA PAKET ---
   const getPackagePrice = (product: any, mode: 'online' | 'offline', type: 'private' | 'group', count: number) => {
-      // 1. Tentukan Suffix Kunci Database
-      // Privat: price_online_4
-      // Grup:   price_online_group_4
       const suffix = type === 'group' ? '_group' : '';
       const key = `price_${mode}${suffix}_${count}`;
       
       let price = Number(product[key]);
 
-      // 2. Fallback ke Harga Dasar * Jumlah Sesi jika paket spesifik kosong
       if (!price) {
-          // Privat: price_online_private
-          // Grup:   price_online_group
           const baseKey = `price_${mode}${type === 'group' ? '_group' : '_private'}`;
           const basePrice = Number(product[baseKey]);
-          
           if (basePrice) {
               price = basePrice * count;
           } else {
@@ -90,17 +108,13 @@ const TutorProfile = () => {
       return price;
   };
 
-  // Komponen Helper untuk Render Item Paket
   const renderPackageItem = (count: number, price: number, label: string) => {
       if (price === 0) return null;
-      
       let style = "bg-white border-slate-100 text-slate-600";
       let badgeIcon = <Tag size={10}/>;
       let badgeText = "Paket Hemat";
       
-      if (count === 4) {
-          badgeText = "Starter";
-      }
+      if (count === 4) badgeText = "Starter";
       if (count === 8) { 
           style = "bg-purple-50/60 border-purple-200 text-purple-800 shadow-sm"; 
           badgeIcon = <Sparkles size={10} className="text-purple-600"/>;
@@ -142,14 +156,18 @@ const TutorProfile = () => {
   const products = tutor.products || [];
   const locations = tutor.locations || []; 
   const photoUrl = tutor.avatar || "https://via.placeholder.com/150";
-  const coverUrl = tutor.coverImage || "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=1200&q=80";
+  const coverUrl = globalCover || "";
 
-  // --- LOGIKA RINGKASAN ---
   const hasOnline = products.some((p: any) => p.is_online);
   const hasOffline = products.some((p: any) => p.is_offline);
   const totalSubjects = products.length;
   const hasPrivate = products.some((p:any) => p.price_online_private > 0 || p.price_offline_private > 0);
   const hasGroup = products.some((p:any) => p.price_online_group > 0 || p.price_offline_group > 0);
+
+  // Data Reviews dari Backend
+  const reviews = tutor.reviews || [];
+  const ratingAvg = tutor.rating_avg || 5.0;
+  const ratingCount = tutor.rating_count || 0;
 
   let learningModeText = "Tatap Muka";
   if (hasOnline && hasOffline) learningModeText = "Hybrid";
@@ -165,9 +183,15 @@ const TutorProfile = () => {
 
       <main className="animate-in fade-in duration-700">
         
-        {/* --- HERO COVER --- */}
+        {/* --- HERO COVER (LCP ELEMENT - EAGER LOADING) --- */}
         <div className="relative h-[400px] w-full overflow-hidden bg-slate-200 group">
-             <img src={coverUrl} alt="Cover" className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105" />
+             <img 
+                src={coverUrl} 
+                alt="Cover" 
+                loading="eager" // PRIORITAS UTAMA
+                decoding="sync"
+                className="w-full h-full object-cover transition-transform duration-1000 group-hover:scale-105" 
+             />
              <div className="absolute inset-0 bg-gradient-to-t from-slate-50 via-slate-900/20 to-transparent"></div>
              <div className="absolute top-8 left-0 w-full container mx-auto px-4 max-w-7xl z-20">
                 <Link to="/search" className="inline-flex items-center gap-2 text-white bg-black/30 backdrop-blur-md px-6 py-3 rounded-full border border-white/20 hover:bg-black/50 transition-all font-bold text-sm shadow-lg group">
@@ -187,7 +211,13 @@ const TutorProfile = () => {
                         <div className="flex flex-col md:flex-row gap-8 items-center md:items-start -mt-24 md:-mt-28">
                             <div className="relative shrink-0">
                                 <div className="w-40 h-40 md:w-52 md:h-52 rounded-[2.5rem] p-2 bg-white shadow-2xl rotate-2 hover:rotate-0 transition duration-500">
-                                    <img src={photoUrl} alt={tutor.name} className="w-full h-full object-cover rounded-[2rem] bg-slate-50" />
+                                    <img 
+                                        src={photoUrl} 
+                                        alt={tutor.name} 
+                                        loading="eager" // FOTO GURU PENTING
+                                        decoding="sync"
+                                        className="w-full h-full object-cover rounded-[2rem] bg-slate-50" 
+                                    />
                                 </div>
                                 <div className="absolute -bottom-2 -right-2">
                                     <div className="bg-emerald-500 text-white p-3 rounded-2xl shadow-lg shadow-emerald-200 border-4 border-white animate-bounce">
@@ -204,8 +234,9 @@ const TutorProfile = () => {
                                     <span className="bg-gradient-to-r from-indigo-500 to-purple-600 text-white px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide shadow-md shadow-indigo-200">
                                         {tutor.title || "Tutor Profesional"}
                                     </span>
+                                    {/* Gunakan Rating Realtime */}
                                     <div className="px-3 py-1.5 bg-yellow-50 text-yellow-700 rounded-full text-xs font-black flex items-center gap-1 border border-yellow-100 shadow-sm">
-                                        <Star size={14} className="fill-yellow-500 text-yellow-500"/> 5.0
+                                        <Star size={14} className="fill-yellow-500 text-yellow-500"/> {ratingAvg} ({ratingCount})
                                     </div>
                                     {hasOnline && <div className="px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full text-xs font-bold flex items-center gap-1 border border-blue-100"><Monitor size={14}/> Online</div>}
                                     {hasOffline && <div className="px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-full text-xs font-bold flex items-center gap-1 border border-emerald-100"><Users size={14}/> Offline</div>}
@@ -254,7 +285,7 @@ const TutorProfile = () => {
                         </div>
                     </div>
 
-                    {/* Lokasi Mengajar */}
+                    {/* Lokasi Mengajar - (LAZY IMAGE) */}
                     {locations.length > 0 && (
                         <div className="bg-white rounded-[2.5rem] p-8 md:p-10 shadow-xl shadow-slate-200/50 border border-slate-100">
                             <h3 className="text-xl font-black text-slate-900 mb-8 flex items-center gap-2"><Store size={24} className="text-emerald-500"/> Lokasi Mengajar (Offline)</h3>
@@ -262,7 +293,16 @@ const TutorProfile = () => {
                                 {locations.map((loc: any) => (
                                     <div key={loc.id} className="flex items-start gap-5 p-5 rounded-[2rem] border-2 border-slate-50 bg-slate-50/30 hover:bg-white hover:border-emerald-400 hover:shadow-lg transition-all cursor-default group">
                                         <div className="w-20 h-20 bg-slate-200 rounded-2xl shrink-0 overflow-hidden relative shadow-md">
-                                            {loc.image_url ? <img src={loc.image_url} alt={loc.name} className="w-full h-full object-cover"/> : <MapPin size={24} className="m-auto mt-6 text-slate-400"/>}
+                                            {loc.image_url ? 
+                                                <img 
+                                                    src={loc.image_url} 
+                                                    alt={loc.name} 
+                                                    loading="lazy" 
+                                                    decoding="async"
+                                                    className="w-full h-full object-cover"
+                                                /> : 
+                                                <MapPin size={24} className="m-auto mt-6 text-slate-400"/>
+                                            }
                                         </div>
                                         <div className="flex-1 min-w-0 py-1">
                                             <h4 className="font-bold text-slate-800 text-base truncate">{loc.name}</h4>
@@ -275,6 +315,81 @@ const TutorProfile = () => {
                             </div>
                         </div>
                     )}
+
+                    {/* === SECTION RATING & REVIEW === */}
+                    <div className="bg-white rounded-[2.5rem] p-8 md:p-10 shadow-xl shadow-slate-200/50 border border-slate-100">
+                        <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-10 gap-4">
+                            <div>
+                                <h3 className="text-xl font-black text-slate-900 flex items-center gap-2 mb-2">
+                                    <MessageCircle size={24} className="text-yellow-500"/> Ulasan Siswa
+                                </h3>
+                                <p className="text-slate-500 text-sm">Apa kata mereka yang sudah belajar bersama {tutor.name.split(' ')[0]}?</p>
+                            </div>
+                            
+                            {/* Score Card Besar */}
+                            <div className="flex items-center gap-4 bg-yellow-50 p-4 rounded-3xl border border-yellow-100">
+                                <div className="text-center">
+                                    <h4 className="text-4xl font-black text-yellow-600 leading-none">{ratingAvg}</h4>
+                                    <div className="flex text-yellow-400 mt-1 justify-center">
+                                        {[...Array(5)].map((_, i) => (
+                                            <Star key={i} size={12} fill={i < Math.floor(ratingAvg) ? "currentColor" : "none"} className={i < Math.floor(ratingAvg) ? "" : "text-yellow-200"}/>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="h-10 w-px bg-yellow-200 mx-2"></div>
+                                <div className="text-xs font-bold text-yellow-800 uppercase tracking-widest">
+                                    {ratingCount} <br/> Ulasan
+                                </div>
+                            </div>
+                        </div>
+
+                        {reviews.length > 0 ? (
+                            // [MODIFIED] Logic Scrollbar internal jika review > 5
+                            <div className={`grid grid-cols-1 gap-6 ${reviews.length > 5 ? 'max-h-[600px] overflow-y-auto pr-4 custom-scrollbar' : ''}`}>
+                                {reviews.map((review: any) => (
+                                    <div key={review.id} className="p-6 rounded-[2rem] bg-slate-50 border border-slate-100 hover:bg-white hover:shadow-md transition-all">
+                                        <div className="flex justify-between items-start mb-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-12 h-12 rounded-2xl bg-slate-200 overflow-hidden shadow-sm">
+                                                    <img 
+                                                        src={review.student_avatar} 
+                                                        alt={review.student_name} 
+                                                        loading="lazy" 
+                                                        decoding="async"
+                                                        className="w-full h-full object-cover"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <h5 className="font-bold text-slate-900 text-sm">{review.student_name}</h5>
+                                                    <span className="text-xs text-slate-400 font-medium">{review.created_at}</span>
+                                                </div>
+                                            </div>
+                                            <div className="flex gap-0.5">
+                                                {[...Array(5)].map((_, i) => (
+                                                    <Star key={i} size={14} className={i < review.rating ? "fill-yellow-400 text-yellow-400" : "text-slate-200"}/>
+                                                ))}
+                                            </div>
+                                        </div>
+                                        <div className="relative">
+                                            <Quote size={20} className="absolute -top-1 -left-1 text-slate-200 -z-10 transform -scale-x-100"/>
+                                            <p className="text-slate-600 text-sm leading-relaxed italic pl-6">
+                                                "{review.comment}"
+                                            </p>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="text-center py-12 bg-slate-50 rounded-[2rem] border-2 border-dashed border-slate-200">
+                                <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm text-slate-300">
+                                    <MessageCircle size={32}/>
+                                </div>
+                                <h4 className="font-bold text-slate-500">Belum ada ulasan</h4>
+                                <p className="text-xs text-slate-400 mt-1">Jadilah siswa pertama yang memberikan ulasan!</p>
+                            </div>
+                        )}
+                    </div>
+
                 </div>
 
                 {/* === SIDEBAR KANAN (DAFTAR KELAS MODERN) === */}
@@ -398,16 +513,40 @@ const TutorProfile = () => {
             </div>
         </div>
 
-        <BookingModal 
-            isOpen={isBookingModalOpen}
-            onClose={() => setIsBookingModalOpen(false)}
-            tutor={tutor}
-            selectedSubject={selectedProduct}
-            initialMode={initialMode} 
-        />
+        {/* --- SUSPENSE WRAPPER UNTUK KOMPONEN LAZY --- */}
+        <Suspense fallback={null}>
+            <BookingModal 
+                isOpen={isBookingModalOpen}
+                onClose={() => setIsBookingModalOpen(false)}
+                tutor={tutor}
+                selectedSubject={selectedProduct}
+                initialMode={initialMode} 
+            />
+        </Suspense>
 
       </main>
-      <Footer />
+      
+      {/* Footer di-Lazy Load dengan Skeleton Loading */}
+      <Suspense fallback={<div className="container mx-auto py-8"><SectionLoader/></div>}>
+        <Footer />
+      </Suspense>
+
+      {/* CSS untuk Scrollbar Kustom agar rapi */}
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent; 
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+      `}</style>
     </div>
   );
 };

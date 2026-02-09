@@ -34,7 +34,7 @@ export default function ManageClasses() {
   const fetchClasses = async () => {
     try {
       const token = localStorage.getItem("token");
-      const response = await axios.get("http://127.0.0.1:8000/api/teacher/classes", {
+      const response = await axios.get(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/classes`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setClasses(response.data);
@@ -59,7 +59,7 @@ export default function ManageClasses() {
     setIsCreating(true);
     try {
       const token = localStorage.getItem("token");
-      const response = await axios.post("http://127.0.0.1:8000/api/teacher/classes", 
+      const response = await axios.post(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/classes`, 
         { subject: newClassSubject }, 
         { headers: { Authorization: `Bearer ${token}` } }
       );
@@ -92,7 +92,7 @@ export default function ManageClasses() {
     try {
       const token = localStorage.getItem("token");
       const payload = { [field]: value }; 
-      await axios.post(`http://127.0.0.1:8000/api/teacher/sessions/${sessionId}`, payload, {
+      await axios.post(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/sessions/${sessionId}`, payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
     } catch (error) {
@@ -111,7 +111,7 @@ export default function ManageClasses() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const response = await axios.post(`http://127.0.0.1:8000/api/teacher/sessions/${sessionId}`, formData, {
+      const response = await axios.post(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/sessions/${sessionId}`, formData, {
         headers: { 
             Authorization: `Bearer ${token}`,
             'Content-Type': 'multipart/form-data'
@@ -149,7 +149,7 @@ export default function ManageClasses() {
 
     try {
         const token = localStorage.getItem("token");
-        await axios.put(`http://127.0.0.1:8000/api/teacher/classes/${classId}`, { status: newStatus }, {
+        await axios.put(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/classes/${classId}`, { status: newStatus }, {
             headers: { Authorization: `Bearer ${token}` }
         });
         toast.success(`Kelas ${newStatus === 'Open' ? 'dibuka' : 'ditutup'}.`);
@@ -162,7 +162,7 @@ export default function ManageClasses() {
   const handleDeleteClass = async (classId: number) => {
     try {
         const token = localStorage.getItem("token");
-        await axios.delete(`http://127.0.0.1:8000/api/teacher/classes/${classId}`, {
+        await axios.delete(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/classes/${classId}`, {
             headers: { Authorization: `Bearer ${token}` }
         });
         
@@ -178,7 +178,7 @@ export default function ManageClasses() {
   const handleEmptyClass = async (classId: number) => {
     try {
         const token = localStorage.getItem("token");
-        const response = await axios.post(`http://127.0.0.1:8000/api/teacher/classes/${classId}/reset`, {}, {
+        const response = await axios.post(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/classes/${classId}/reset`, {}, {
             headers: { Authorization: `Bearer ${token}` }
         });
 
@@ -201,7 +201,7 @@ export default function ManageClasses() {
 
     try {
         const token = localStorage.getItem("token");
-        await axios.put(`http://127.0.0.1:8000/api/teacher/classes/${classId}`, { [field]: value }, {
+        await axios.put(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/classes/${classId}`, { [field]: value }, {
             headers: { Authorization: `Bearer ${token}` }
         });
     } catch (error) {
@@ -215,7 +215,7 @@ export default function ManageClasses() {
 
     try {
         const token = localStorage.getItem("token");
-        await axios.delete(`http://127.0.0.1:8000/api/teacher/classes/${classId}/students/${studentId}`, {
+        await axios.delete(`${import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'}/api/teacher/classes/${classId}/students/${studentId}`, {
             headers: { Authorization: `Bearer ${token}` }
         });
 
@@ -321,7 +321,8 @@ export default function ManageClasses() {
                             <MapPin size={16} className="shrink-0"/>
                             <div className="min-w-0">
                                <p className="text-[10px] font-bold uppercase opacity-60">Lokasi Belajar</p>
-                               <p className="text-xs font-bold truncate">{cls.location?.name || "Lokasi Belum Diatur"}</p>
+                               {/* [FIX] Gunakan 'location_name' yang sudah diproses Backend */}
+                               <p className="text-xs font-bold truncate">{cls.location_name || "Lokasi Belum Diatur"}</p>
                             </div>
                          </div>
                       )}
@@ -386,14 +387,13 @@ export default function ManageClasses() {
                       />
                    </div>
 
-                   {/* [BARU] JADWAL KELAS PRIVAT (LISTING LENGKAP) */}
+                   {/* JADWAL KELAS PRIVAT */}
                    {selectedClass.type === 'Privat' && (
                        <div className="bg-white/10 border border-white/10 rounded-xl p-4 space-y-2 mt-2">
                            <div className="flex items-center gap-2 text-xs font-bold uppercase opacity-80 mb-2">
                                <Calendar size={14}/> Jadwal Rutin Murid
                            </div>
                            
-                           {/* Jika ada data schedules (array) */}
                            {selectedClass.schedules && selectedClass.schedules.length > 0 ? (
                                selectedClass.schedules.map((sch: any, idx: number) => (
                                    <div key={idx} className="flex justify-between text-xs bg-black/20 p-2 rounded-lg items-center">
@@ -402,7 +402,6 @@ export default function ManageClasses() {
                                    </div>
                                ))
                            ) : (
-                               // Fallback jika belum ada data array
                                <div className="flex justify-between text-xs bg-black/20 p-2 rounded-lg">
                                    <span>{selectedClass.day || '-'}</span>
                                    <span className="font-bold">{selectedClass.time || '-'}</span>
@@ -458,7 +457,7 @@ export default function ManageClasses() {
                    </div>
                 </div>
 
-                {/* [FIX] ACTIONS BUTTONS (FIXED AT BOTTOM) */}
+                {/* ACTIONS BUTTONS */}
                 <div className="pt-4 mt-auto border-t border-white/10 grid grid-cols-2 gap-2 relative z-10 bg-inherit shrink-0">
                     <button 
                         onClick={() => setShowConfirmation({ id: selectedClass.id, action: 'empty' })} 
@@ -490,7 +489,6 @@ export default function ManageClasses() {
                        
                        <div className="space-y-6">
                           {selectedClass.sessions.map((session: any, index: number) => {
-                             // LOGIKA PENTING: Jika Privat, guru tidak bisa edit tanggal (karena Auto-Schedule)
                              const isPrivate = selectedClass.type === 'Privat';
 
                              return (
@@ -567,12 +565,13 @@ export default function ManageClasses() {
                                                 </div>
                                                 <div className="min-w-0 flex-1">
                                                     <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Lokasi Belajar</p>
-                                                    <p className="font-bold text-gray-900 text-sm">{selectedClass.location?.name || "Lokasi Belum Diatur"}</p>
-                                                    <p className="text-xs text-gray-500 mt-1 leading-relaxed">{selectedClass.location?.address}</p>
+                                                    {/* [FIX] Gunakan location_name dan location_address yang sudah diproses */}
+                                                    <p className="font-bold text-gray-900 text-sm">{selectedClass.location_name || "Lokasi Belum Diatur"}</p>
+                                                    <p className="text-xs text-gray-500 mt-1 leading-relaxed">{selectedClass.location_address || "-"}</p>
                                                 </div>
                                             </div>
-                                            {selectedClass.location?.maps_link && (
-                                                <a href={selectedClass.location.maps_link} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 w-full py-2.5 bg-emerald-50 text-emerald-700 rounded-lg font-bold text-xs hover:bg-emerald-100 transition">
+                                            {selectedClass.maps_link && (
+                                                <a href={selectedClass.maps_link} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 w-full py-2.5 bg-emerald-50 text-emerald-700 rounded-lg font-bold text-xs hover:bg-emerald-100 transition">
                                                     <Map size={14} /> Buka Google Maps
                                                 </a>
                                             )}

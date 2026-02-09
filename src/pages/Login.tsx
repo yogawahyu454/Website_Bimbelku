@@ -138,7 +138,7 @@ export default function Login() {
               </label>
             </div>
             <div className="text-sm">
-              <a href="#" className="font-medium text-orange-600 hover:text-orange-500 hover:underline">
+              <a href="/forgot-password" className="font-medium text-orange-600 hover:text-orange-500 hover:underline">
                 Lupa password?
               </a>
             </div>

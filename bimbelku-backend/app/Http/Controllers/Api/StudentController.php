@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Order;
 use App\Models\Classroom;
+use App\Models\Rating; 
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 
@@ -27,28 +28,37 @@ class StudentController extends Controller
         ], 200);
     }
 
-    // API Dashboard Murid
+    // API Dashboard Murid (Get Classes)
     public function getMyClasses()
     {
         $user = Auth::user();
         
         try {
+            // Ambil kelas dimana user terdaftar sebagai student
             $classes = $user->enrolledClasses()
                             ->with(['teacher.teacherProfile', 'sessions', 'location'])
                             ->orderBy('created_at', 'desc')
                             ->get();
 
-            $formatted = $classes->map(function($c) {
+            $formatted = $classes->map(function($c) use ($user) {
                 
-                // 1. Data Guru (Safe Access)
+                // 1. CARI ORDER TERKAIT (Untuk dapat data Lokasi Rumah Siswa)
+                $order = $this->findRelatedOrder($c, $user->id);
+
+                // 2. PROSES LOKASI (Logika Cerdas: Snapshot vs Database)
+                $locData = $this->getLocationData($c, $order, $user);
+
+                // 3. Data Guru (Safe Access)
                 $mentorName = data_get($c, 'teacher.name', 'Guru Pengajar');
                 $mentorAvatar = data_get($c, 'teacher.teacherProfile.photo');
+                if ($mentorAvatar) {
+                    $mentorAvatar = asset('storage/' . $mentorAvatar);
+                }
+                
                 $waNumber = data_get($c, 'teacher.teacherProfile.whatsapp_number');
 
-                // 2. [LOGIKA PINTAR] JADWAL RUTIN (SIDEBAR)
-                // Ambil jadwal dari Sesi yang sudah terbentuk, biar akurat sesuai pilihan murid
+                // 4. JADWAL RUTIN (SIDEBAR)
                 $schedulesArray = [];
-                
                 if ($c->sessions && $c->sessions->count() > 0) {
                     $foundSchedules = [];
                     $mapDay = [
@@ -57,38 +67,43 @@ class StudentController extends Controller
                     ];
 
                     foreach ($c->sessions as $sess) {
-                        // Cek jika sesi punya tanggal
                         if (!empty($sess->start_time)) {
                             $dt = ($sess->start_time instanceof \Carbon\Carbon) 
                                 ? $sess->start_time 
                                 : Carbon::parse($sess->start_time);
                             
-                            $engDay = $dt->format('l'); // Monday
+                            $engDay = $dt->format('l');
                             $indoDay = $mapDay[$engDay] ?? $engDay;
                             $timeStr = $dt->format('H:i');
 
-                            // Buat key unik biar gak duplikat (Senin-10:00)
                             $key = $indoDay . '-' . $timeStr;
                             if (!isset($foundSchedules[$key])) {
                                 $foundSchedules[$key] = ['day' => $indoDay, 'time' => $timeStr];
                             }
                         }
                     }
-                    // Reset array keys
                     $schedulesArray = array_values($foundSchedules);
                 }
 
-                // FALLBACK: Jika jadwal dari sesi kosong (misal Grup baru belum ada tanggal), pakai data kolom legacy
-                if (empty($schedulesArray) && $c->day && $c->time) {
-                    $schedulesArray[] = ['day' => $c->day, 'time' => $c->time];
+                // Fallback Jadwal dari Snapshot jika sesi belum di-generate
+                if (empty($schedulesArray) && $order) {
+                    $snap = json_decode($order->class_details_snapshot, true);
+                    if (isset($snap['schedules']) && is_array($snap['schedules'])) {
+                        $schedulesArray = $snap['schedules'];
+                    }
                 }
 
-                // 3. Progress
+                // 5. Progress
                 $totalSessions = $c->sessions ? $c->sessions->count() : 0;
                 $completedSessions = $c->sessions ? $c->sessions->where('is_completed', true)->count() : 0;
                 $progress = $totalSessions > 0 ? round(($completedSessions / $totalSessions) * 100) : 0;
 
-                // 4. NEXT SESSION
+                // 6. Status Rating
+                $isRated = Rating::where('classroom_id', $c->id)
+                                 ->where('student_id', $user->id)
+                                 ->exists();
+
+                // 7. NEXT SESSION
                 $nextSession = null;
                 if ($c->sessions && $c->sessions->count() > 0) {
                     $pendingSessions = $c->sessions->where('is_completed', false);
@@ -113,7 +128,7 @@ class StudentController extends Controller
                     }
                 }
 
-                // 5. MAPPING SESI UTAMA
+                // 8. MAPPING SESI UTAMA
                 $mappedSessions = $c->sessions ? $c->sessions->map(function($s) {
                     $dateStr = null;
                     $timeStr = null;
@@ -140,13 +155,9 @@ class StudentController extends Controller
                         'is_completed' => (bool)$s->is_completed,
                         'content' => $s->content,
                         'meet_link' => $s->meet_link,
-                        'pdf_url' => $s->pdf_url
+                        'pdf_url' => $s->pdf_url 
                     ];
                 }) : [];
-
-                $locName = data_get($c, 'location.name');
-                $locAddress = data_get($c, 'location.address');
-                $locMaps = data_get($c, 'location.maps_link');
 
                 return [
                     'id' => $c->id,
@@ -155,15 +166,19 @@ class StudentController extends Controller
                     'mentor' => $mentorName,
                     'mentor_avatar' => $mentorAvatar, 
                     'type' => $c->type, 
-                    'method' => $c->method, 
+                    'method' => $c->method,
                     'progress' => $progress,
                     'status' => $c->status,
+                    'is_rated' => $isRated,
                     'total_sessions' => $totalSessions, 
                     'schedules' => $schedulesArray, 
                     'next_session' => $nextSession,
-                    'location_name' => $locName,
-                    'location_address' => $locAddress,
-                    'maps_link' => $locMaps,
+                    
+                    // [FIX] Data Lokasi Lengkap dari Helper
+                    'location_name' => $locData['name'],
+                    'location_address' => $locData['address'],
+                    'maps_link' => $locData['maps_link'],
+                    
                     'teacher_whatsapp' => $waNumber,
                     'theme' => $c->theme ?? 'from-blue-600 to-indigo-700',
                     'sessions' => $mappedSessions
@@ -175,5 +190,80 @@ class StudentController extends Controller
         } catch (\Exception $e) {
             return response()->json([], 200);
         }
+    }
+
+    // =====================================================================
+    // HELPER FUNCTIONS (SAMA SEPERTI CLASSROOM CONTROLLER)
+    // =====================================================================
+
+    private function findRelatedOrder($classroom, $studentId)
+    {
+        // 1. Cari Order milik siswa ini untuk kelas ini
+        $order = Order::where('classroom_id', $classroom->id)
+                      ->where('user_id', $studentId)
+                      ->latest()
+                      ->first();
+        
+        // 2. Fallback via Snapshot (Jika relasi ID belum terbentuk)
+        if (!$order) {
+            $order = Order::where('user_id', $studentId)
+                          ->where('class_details_snapshot', 'LIKE', '%"teacher_id":' . $classroom->user_id . '%')
+                          ->where('class_details_snapshot', 'LIKE', '%"subject":"' . $classroom->subject . '"%')
+                          ->where('status', '!=', 'cancelled')
+                          ->latest()
+                          ->first();
+        }
+        return $order;
+    }
+
+    private function getLocationData($classroom, $order, $user)
+    {
+        // A. Cek Snapshot Order (Prioritas untuk "Rumah Siswa")
+        if ($order) {
+            $snap = json_decode($order->class_details_snapshot, true);
+            
+            // Jika tipe lokasi adalah RUMAH SISWA
+            if (isset($snap['location']['type']) && $snap['location']['type'] === 'student_home') {
+                
+                // Coba ambil maps_link dari snapshot (Untuk Order Baru)
+                $mapsLink = $snap['location']['maps_link'] ?? null;
+
+                // [FIX] Fallback: Jika tidak ada di snapshot (Order Lama), ambil dari Profil Siswa saat ini
+                if (!$mapsLink) {
+                    $mapsLink = $user->maps_link;
+                }
+
+                return [
+                    'name'      => $snap['location']['name'] ?? 'Rumah Siswa', 
+                    'address'   => $snap['location']['address'] ?? '-',
+                    'maps_link' => $mapsLink
+                ];
+            }
+
+            // Jika tipe lokasi adalah 'teacher_location' (tapi via snapshot)
+            if (isset($snap['location']['type']) && $snap['location']['type'] === 'teacher_location') {
+                 return [
+                    'name'      => $snap['location']['name'],
+                    'address'   => $snap['location']['address'],
+                    'maps_link' => $snap['location']['maps_link'] ?? null
+                ];
+            }
+        }
+
+        // B. Cek Relasi Database (Lokasi Guru yang diset di kelas)
+        if ($classroom->location) {
+            return [
+                'name'      => $classroom->location->name,
+                'address'   => $classroom->location->address,
+                'maps_link' => $classroom->location->maps_link
+            ];
+        }
+
+        // C. Default (Belum Diatur / Online)
+        return [
+            'name'      => $classroom->method === 'online' ? 'Online Class' : 'Lokasi Belum Diatur',
+            'address'   => $classroom->method === 'online' ? 'Via Zoom/Meet' : '-',
+            'maps_link' => null
+        ];
     }
 }

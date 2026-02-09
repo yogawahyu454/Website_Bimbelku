@@ -1,6 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import TeacherLayout from "../../components/TeacherLayout";
-// [FIX] Import Clock, Users, Tag ditambahkan
 import { 
   Camera, Save, MapPin, Edit2, BookOpen, Check, 
   Settings, Plus, Trash2, X, Loader2, User,
@@ -15,13 +14,16 @@ export default function TeacherProfile() {
   const [isEditing, setIsEditing] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const coverInputRef = useRef<HTMLInputElement>(null);
+  // [REMOVED] coverInputRef tidak lagi dibutuhkan
   
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [previewLocation, setPreviewLocation] = useState<any>(null);
   const [openSubjectId, setOpenSubjectId] = useState<string | null>(null);
 
   const [availableLocations, setAvailableLocations] = useState<any[]>([]);
+
+  // [BARU] State untuk menyimpan cover global dari Admin
+  const [globalCover, setGlobalCover] = useState<string | null>(null);
 
   const [profile, setProfile] = useState({
     name: "",
@@ -31,9 +33,9 @@ export default function TeacherProfile() {
     experience: "", 
     bio: "",
     photo: "",            
-    cover: "",            
+    // cover: "", // [REMOVED] Tidak lagi pakai cover dari user profile            
     photoFile: null as File | null, 
-    coverFile: null as File | null, 
+    // coverFile: null as File | null, // [REMOVED] Tidak ada upload cover
     products: [] as any[],
     selectedLocationIds: [] as number[] 
   });
@@ -46,9 +48,21 @@ export default function TeacherProfile() {
     try {
       const token = localStorage.getItem("token");
       
+      // 1. Fetch Locations
       const locResponse = await axios.get("http://127.0.0.1:8000/api/locations");
       setAvailableLocations(locResponse.data);
 
+      // 2. [BARU] Fetch Global Cover dari Admin
+      try {
+          const coverRes = await axios.get("http://127.0.0.1:8000/api/settings/teacher-cover");
+          if (coverRes.data.url) {
+              setGlobalCover(coverRes.data.url);
+          }
+      } catch (err) {
+          console.error("Gagal load cover admin", err);
+      }
+
+      // 3. Fetch User Profile
       const response = await axios.get("http://127.0.0.1:8000/api/teacher/profile", {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -72,7 +86,7 @@ export default function TeacherProfile() {
           price_offline_8: Number(sub.price_offline_8) || 0,
           price_offline_12: Number(sub.price_offline_12) || 0,
 
-          // [BARU] Paket Grup
+          // Paket Grup
           price_online_group_4: Number(sub.price_online_group_4) || 0,
           price_online_group_8: Number(sub.price_online_group_8) || 0,
           price_online_group_12: Number(sub.price_online_group_12) || 0,
@@ -94,9 +108,9 @@ export default function TeacherProfile() {
         experience: userProfile.experience || "",
         bio: userProfile.bio || "",
         photo: userProfile.photo ? `http://127.0.0.1:8000/storage/${userProfile.photo}` : "https://via.placeholder.com/150",
-        cover: userProfile.cover ? `http://127.0.0.1:8000/storage/${userProfile.cover}` : "https://via.placeholder.com/1200x400",
+        // cover: removed
         photoFile: null,
-        coverFile: null,
+        // coverFile: removed
         products: loadedProducts,
         selectedLocationIds: selectedIds 
       });
@@ -113,15 +127,16 @@ export default function TeacherProfile() {
     }
   };
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>, type: 'photo' | 'cover') => {
+  // [MODIFIED] Hanya handle foto profil
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
         setProfile((prev) => ({
           ...prev,
-          [type]: reader.result as string,      
-          [type === 'photo' ? 'photoFile' : 'coverFile']: file 
+          photo: reader.result as string,      
+          photoFile: file 
         }));
       };
       reader.readAsDataURL(file);
@@ -153,7 +168,7 @@ export default function TeacherProfile() {
       formData.append('location_ids', JSON.stringify(profile.selectedLocationIds));
 
       if (profile.photoFile) formData.append('photo', profile.photoFile);
-      if (profile.coverFile) formData.append('cover', profile.coverFile);
+      // [REMOVED] Tidak append coverFile lagi
 
       await axios.post("http://127.0.0.1:8000/api/teacher/profile", formData, {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'multipart/form-data' }
@@ -258,14 +273,17 @@ export default function TeacherProfile() {
       return colors[index % colors.length];
   };
 
+  // URL Cover yang akan ditampilkan (Global atau Default Placeholder)
+  const coverUrl = globalCover || "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=1200&q=80";
+
   if (isLoading) return <div className="flex h-screen items-center justify-center"><Loader2 className="animate-spin text-indigo-600" size={40} /></div>;
 
   return (
     <TeacherLayout title="Profil Profesional">
       <div className="animate-in fade-in duration-700 pb-24 font-sans text-slate-800 relative bg-slate-50 min-h-screen">
         
-        <input type="file" ref={fileInputRef} onChange={(e) => handlePhotoUpload(e, 'photo')} className="hidden" accept="image/*" />
-        <input type="file" ref={coverInputRef} onChange={(e) => handlePhotoUpload(e, 'cover')} className="hidden" accept="image/*" />
+        <input type="file" ref={fileInputRef} onChange={handlePhotoUpload} className="hidden" accept="image/*" />
+        {/* [REMOVED] Input file cover dihapus */}
 
         {/* TOMBOL AKSI FLOAT */}
         <div className="fixed bottom-8 right-8 z-[50] flex flex-col gap-3">
@@ -283,15 +301,13 @@ export default function TeacherProfile() {
              )}
         </div>
 
-        {/* 1. SECTION SAMPUL */}
+        {/* 1. SECTION SAMPUL (ADMIN ONLY) */}
         <div className="w-full h-[400px] relative bg-slate-200 group overflow-hidden">
-             <img src={profile.cover} className="w-full h-full object-cover transition duration-1000 group-hover:scale-105" alt="Cover"/>
+             {/* [FIXED] Menggunakan coverUrl dari Admin */}
+             <img src={coverUrl} className="w-full h-full object-cover transition duration-1000 group-hover:scale-105" alt="Cover"/>
              <div className="absolute inset-0 bg-gradient-to-t from-slate-50 via-slate-900/10 to-transparent"></div>
-             {isEditing && (
-                <button onClick={() => coverInputRef.current?.click()} className="absolute top-8 right-8 bg-white/20 backdrop-blur-md text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 hover:bg-white/30 transition border border-white/40 shadow-lg">
-                    <Camera size={14} /> Ganti Sampul
-                </button>
-             )}
+             
+             {/* [REMOVED] Tombol Ganti Sampul Dihilangkan */}
         </div>
 
         {/* 2. SECTION KONTEN UTAMA */}

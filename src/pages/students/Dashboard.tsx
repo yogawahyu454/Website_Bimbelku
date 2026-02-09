@@ -95,7 +95,7 @@ export default function Dashboard() {
                  </p>
               </div>
 
-              <Link to="/tutors" className="px-8 py-4 bg-white text-slate-900 rounded-2xl font-bold text-sm shadow-xl hover:bg-blue-50 transition-all hover:scale-105 flex items-center gap-2">
+              <Link to="/search" className="px-8 py-4 bg-white text-slate-900 rounded-2xl font-bold text-sm shadow-xl hover:bg-blue-50 transition-all hover:scale-105 flex items-center gap-2">
                  Cari Kelas Baru <ArrowRight size={18}/>
               </Link>
            </div>
